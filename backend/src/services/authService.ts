@@ -39,8 +39,42 @@ function toPayload(session: {
 export async function login(email: string, password: string): Promise<SessionPayload> {
   const { data, error } = await supabaseAdmin.auth.signInWithPassword({ email, password });
 
-  if (error || !data.user || !data.session) {
-    throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+  if (error) {
+    if (error.code === 'invalid_credentials') {
+      throw new ApiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+    }
+
+    if (error.code === 'email_not_confirmed') {
+      logger.warn({ status: error.status, code: error.code }, 'Supabase sign-in requires email verification');
+      throw new ApiError(
+        403,
+        'EMAIL_NOT_CONFIRMED',
+        'This account needs email verification. Contact the store owner.',
+      );
+    }
+
+    logger.error(
+      { status: error.status, code: error.code, errorType: error.name },
+      'Supabase sign-in failed',
+    );
+
+    throw new ApiError(
+      502,
+      'AUTHENTICATION_UNAVAILABLE',
+      'Could not verify your credentials. Please try again later.',
+    );
+  }
+
+  if (!data.user || !data.session) {
+    logger.error(
+      { hasUser: Boolean(data.user), hasSession: Boolean(data.session) },
+      'Supabase sign-in returned an incomplete session',
+    );
+    throw new ApiError(
+      502,
+      'AUTHENTICATION_UNAVAILABLE',
+      'Could not verify your credentials. Please try again later.',
+    );
   }
 
   const role = await getAdminRole(data.user.id);
