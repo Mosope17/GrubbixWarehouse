@@ -1,7 +1,9 @@
 import type { AdminSession } from '../types';
 import { clearSession, getSession, persistSession } from './session';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:4000' : '')
+).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   readonly status: number;
@@ -25,6 +27,17 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+function getApiBase(): string {
+  if (!API_BASE) {
+    throw new ApiError(
+      0,
+      'API_CONFIGURATION_ERROR',
+      'The server connection is not configured. Please contact support.',
+    );
+  }
+  return API_BASE;
+}
+
 async function parseError(response: Response): Promise<ApiError> {
   try {
     const payload = (await response.json()) as {
@@ -42,9 +55,12 @@ async function parseError(response: Response): Promise<ApiError> {
   }
 }
 
-async function refreshSession(refreshToken: string): Promise<AdminSession | null> {
+async function refreshSession(
+  apiBase: string,
+  refreshToken: string,
+): Promise<AdminSession | null> {
   try {
-    const response = await fetch(`${API_BASE}/api/auth/refresh`, {
+    const response = await fetch(`${apiBase}/api/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
@@ -76,6 +92,7 @@ function buildInit(options: RequestOptions, token?: string): RequestInit {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const apiBase = getApiBase();
   const auth = options.auth === true;
   let session = auth ? getSession() : null;
 
@@ -85,21 +102,21 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, buildInit(options, session?.accessToken));
+    response = await fetch(`${apiBase}${path}`, buildInit(options, session?.accessToken));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the server. Check your connection.');
   }
 
   if (response.status === 401 && auth && session) {
-    const refreshed = await refreshSession(session.refreshToken);
+    const refreshed = await refreshSession(apiBase, session.refreshToken);
     if (!refreshed) {
       clearSession();
       throw new ApiError(401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in again.');
     }
     session = refreshed;
     try {
-      response = await fetch(`${API_BASE}${path}`, buildInit(options, session.accessToken));
+      response = await fetch(`${apiBase}${path}`, buildInit(options, session.accessToken));
     } catch {
       throw new ApiError(0, 'NETWORK_ERROR', 'Could not reach the server. Check your connection.');
     }

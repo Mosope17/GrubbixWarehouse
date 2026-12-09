@@ -43,7 +43,7 @@ The Blueprint temporarily allows only the local development origin. Replace it w
    - **Root directory:** `frontend`
    - **Build command:** `npm run build`
    - **Build output directory:** `dist`
-3. Add the build environment variable `VITE_API_BASE_URL` with the full Render service URL, for example `https://<your-render-service>.onrender.com` (no trailing slash). It is embedded in the frontend at build time, so add it to both Production and Preview environments if both should work.
+3. Add the required build environment variable `VITE_API_BASE_URL` with the full Render service URL, for example `https://<your-render-service>.onrender.com` (no trailing slash). It is embedded in the frontend at build time, so add it to both Production and Preview environments if both should work. The frontend build now fails if this value is missing rather than shipping a site that sends API requests to localhost.
 4. Set `NODE_VERSION` to `26.13.0` in the Pages build environment, then save and deploy.
 5. Open the generated `https://<your-project>.pages.dev` site and save its exact origin.
 
