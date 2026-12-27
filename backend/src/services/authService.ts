@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { env } from '../config/env';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { supabaseAdmin } from '../config/supabase';
 import type { AdminUser } from '../types/api';
 import { ApiError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -120,12 +120,28 @@ export async function refresh(refreshToken: string): Promise<SessionPayload> {
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const { error } = await supabasePublic.auth.resetPasswordForEmail(email, {
+  const authClient = createAnonAuthClient();
+  const { error } = await authClient.auth.resetPasswordForEmail(email, {
     redirectTo: env.PASSWORD_RESET_REDIRECT_URL,
   });
 
   if (error) {
-    logger.error({ status: error.status }, 'Supabase password reset email request failed');
+    if (error.status === 429 || error.code === 'over_email_send_rate_limit') {
+      logger.warn(
+        { status: error.status, code: error.code },
+        'Supabase password reset email rate-limited',
+      );
+      throw new ApiError(
+        429,
+        'TOO_MANY_ATTEMPTS',
+        'Too many password reset emails were sent recently. Please wait before trying again.',
+      );
+    }
+
+    logger.error(
+      { status: error.status, code: error.code, errorType: error.name },
+      'Supabase password reset email request failed',
+    );
     throw new ApiError(
       502,
       'PASSWORD_RESET_UNAVAILABLE',
