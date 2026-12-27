@@ -23,6 +23,12 @@ async function getAdminRole(userId: string): Promise<string | null> {
   return data?.is_active ? (data.role as string) : null;
 }
 
+function createAnonAuthClient() {
+  return createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 function toPayload(session: {
   access_token: string;
   refresh_token: string;
@@ -37,7 +43,8 @@ function toPayload(session: {
 }
 
 export async function login(email: string, password: string): Promise<SessionPayload> {
-  const { data, error } = await supabaseAdmin.auth.signInWithPassword({ email, password });
+  const authClient = createAnonAuthClient();
+  const { data, error } = await authClient.auth.signInWithPassword({ email, password });
 
   if (error) {
     if (error.code === 'invalid_credentials') {
@@ -94,7 +101,8 @@ export async function login(email: string, password: string): Promise<SessionPay
 }
 
 export async function refresh(refreshToken: string): Promise<SessionPayload> {
-  const { data, error } = await supabaseAdmin.auth.refreshSession({ refresh_token: refreshToken });
+  const authClient = createAnonAuthClient();
+  const { data, error } = await authClient.auth.refreshSession({ refresh_token: refreshToken });
 
   if (error || !data.user || !data.session) {
     throw new ApiError(401, 'INVALID_SESSION', 'Your session has expired. Please sign in again.');
@@ -131,9 +139,7 @@ export async function completePasswordReset(
   refreshToken: string,
   password: string,
 ): Promise<void> {
-  const recoveryClient = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
+  const recoveryClient = createAnonAuthClient();
   const { data, error: sessionError } = await recoveryClient.auth.setSession({
     access_token: accessToken,
     refresh_token: refreshToken,
@@ -163,9 +169,7 @@ export async function acceptAdminInvite(
   refreshToken: string,
   password: string,
 ): Promise<void> {
-  const inviteClient = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
+  const inviteClient = createAnonAuthClient();
   const { data, error: sessionError } = await inviteClient.auth.setSession({
     access_token: accessToken,
     refresh_token: refreshToken,

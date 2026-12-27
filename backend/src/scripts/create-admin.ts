@@ -34,6 +34,7 @@ async function main() {
   });
 
   let userId: string | undefined;
+  let existingUser = false;
 
   const { data: created, error: createError } = await supabase.auth.admin.createUser({
     email,
@@ -47,17 +48,26 @@ async function main() {
       process.exit(1);
     }
 
-    const { data: list, error: listError } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-    if (listError) {
-      console.error(`Could not look up existing user: ${listError.message}`);
-      process.exit(1);
+    for (let page = 1; ; page += 1) {
+      const { data: list, error: listError } = await supabase.auth.admin.listUsers({
+        page,
+        perPage: 1000,
+      });
+      if (listError) {
+        console.error(`Could not look up existing user: ${listError.message}`);
+        process.exit(1);
+      }
+      userId = list.users.find((user) => user.email?.toLowerCase() === email.toLowerCase())?.id;
+      if (userId || list.users.length < 1000) break;
     }
-    userId = list.users.find((user) => user.email?.toLowerCase() === email.toLowerCase())?.id;
     if (!userId) {
       console.error('A user with this email exists but could not be found. Create it in the Supabase dashboard.');
       process.exit(1);
     }
-    console.log('Existing user found — granting administrator access.');
+    existingUser = true;
+    console.log(
+      'Existing user found — granting administrator access without changing its existing password.',
+    );
   } else {
     userId = created.user?.id;
   }
@@ -77,6 +87,11 @@ async function main() {
   }
 
   console.log(`Administrator ready: ${email}`);
+  if (existingUser) {
+    console.log(
+      'Note: If you cannot sign in with the password you supplied, run `npm run admin:reset-password` to update it.',
+    );
+  }
 }
 
 main().catch((error) => {

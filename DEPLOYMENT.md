@@ -99,6 +99,24 @@ Run the existing admin setup script locally. It uses the service key to create a
    In PowerShell, set `$env:ADMIN_EMAIL` and `$env:ADMIN_PASSWORD`, run `npm run admin:create`, then remove both variables from the session.
 4. Sign in at `https://<your-project>.pages.dev/admin/login`.
 
+## Reset an administrator password without email
+
+If password recovery emails are unavailable, an owner can set a new password directly through Supabase's server-side admin API. This does not send an email and applies immediately to every backend using the same Supabase project.
+
+1. From `backend/`, ensure `.env` contains the correct `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never put the service-role key in frontend variables or share it.
+2. In PowerShell, from the `backend/` directory, enter the admin email and new password, then run:
+
+   ```powershell
+   $env:ADMIN_EMAIL = "you@example.com"
+   $securePassword = Read-Host "New admin password" -AsSecureString
+   $env:ADMIN_PASSWORD = (New-Object System.Net.NetworkCredential("", $securePassword)).Password
+   npm run admin:reset-password
+   Remove-Item Env:ADMIN_EMAIL, Env:ADMIN_PASSWORD
+   Remove-Variable securePassword
+   ```
+
+The script only changes the password when the matching user already has an active administrator role. If no account is found, use the first-owner setup above. Do not run this command in a frontend or deployment environment.
+
 ## Local development
 
 Create `backend/.env` and `frontend/.env` from their `.env.example` files, put your Supabase values in the backend file, and then run each app in its own terminal:
